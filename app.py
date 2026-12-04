@@ -137,6 +137,30 @@ def appliquer_theme(dark: bool):
             box-shadow: 4px 4px 0px #95BAEB;
         }}
 
+        /* Bouton et zone de dépôt du st.file_uploader */
+        section[data-testid="stFileUploaderDropzone"] {{
+            background-color: {vedette_bg} !important;
+            border: 2px dashed {fg_main} !important;
+            border-radius: 12px !important;
+        }}
+        section[data-testid="stFileUploaderDropzone"] small,
+        section[data-testid="stFileUploaderDropzone"] span {{
+            color: {vedette_title} !important;
+        }}
+        section[data-testid="stFileUploaderDropzone"] button {{
+            background-color: {accent_btn} !important;
+            color: #FFF7E6 !important;
+            border: 2px solid {fg_main} !important;
+            border-radius: 12px !important;
+            font-weight: 700 !important;
+        }}
+        section[data-testid="stFileUploaderDropzone"] button:hover {{
+            background-color: {accent_hover} !important;
+        }}
+        section[data-testid="stFileUploaderDropzone"] button svg {{
+            fill: #FFF7E6 !important;
+        }}
+
         label, .stMarkdown p, div[data-testid="stCaptionContainer"] p {{
             color: {fg_main} !important;
             font-weight: 600;
@@ -153,13 +177,17 @@ def appliquer_theme(dark: bool):
             overflow: hidden;
         }}
 
-        div[data-testid="stAlert"], div[role="alert"] {{
+        div[data-testid="stAlert"],
+        div[data-testid="stAlertContainer"],
+        div[role="alert"] {{
             background-color: {accent_btn} !important;
             border: 2px solid {fg_main} !important;
             border-radius: 12px !important;
             color: #FFF7E6 !important;
         }}
-        div[data-testid="stAlert"] p, div[role="alert"] p {{
+        div[data-testid="stAlert"] p,
+        div[data-testid="stAlertContainer"] p,
+        div[role="alert"] p {{
             color: #FFF7E6 !important;
             font-weight: 600 !important;
         }}
