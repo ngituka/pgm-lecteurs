@@ -54,23 +54,23 @@ if "dark_mode" not in st.session_state:
 
 def appliquer_theme(dark: bool):
     if dark:
-        bg_app = "#180808"          # Lie-de-vin très sombre
-        bg_card = "#220D0D"         # Légèrement plus clair pour les cartes
-        fg_main = "#FFF7E6"         # Milk pour textes et bordures
-        accent_btn = "#B8140E"      # Wine lumineux
+        bg_app = "#180808"
+        bg_card = "#220D0D"
+        fg_main = "#FFF7E6"
+        accent_btn = "#B8140E"
         accent_hover = "#930400"
-        shadow_color = "#95BAEB"    # Ombre Heavenly Blue pour contraster sur le sombre
-        vedette_bg = "#1F3A5F"      # Bleu nuit profond
+        shadow_color = "#95BAEB"
+        vedette_bg = "#1F3A5F"
         vedette_title = "#95BAEB"
         vedette_shadow = "#180808"
     else:
-        bg_app = "#FFF7E6"          # Milk
+        bg_app = "#FFF7E6"
         bg_card = "#FFF7E6"
-        fg_main = "#930400"         # Wine
+        fg_main = "#930400"
         accent_btn = "#930400"
         accent_hover = "#700300"
         shadow_color = "#930400"
-        vedette_bg = "#95BAEB"      # Heavenly Blue
+        vedette_bg = "#95BAEB"
         vedette_title = "#FFF7E6"
         vedette_shadow = "#930400"
 
@@ -137,7 +137,6 @@ def appliquer_theme(dark: bool):
             box-shadow: 4px 4px 0px #95BAEB;
         }}
 
-        /* Bouton et zone de dépôt du st.file_uploader */
         section[data-testid="stFileUploaderDropzone"] {{
             background-color: {vedette_bg} !important;
             border: 2px dashed {fg_main} !important;
@@ -166,7 +165,6 @@ def appliquer_theme(dark: bool):
             font-weight: 600;
         }}
 
-        /* Onglets (Tabs) */
         button[data-baseweb="tab"] p {{
             color: {fg_main} !important;
         }}
@@ -192,9 +190,6 @@ def appliquer_theme(dark: bool):
             font-weight: 600 !important;
         }}
 
-        /* ==========================================
-           OPTIMISATION MOBILE (iPhone / Smartphone)
-           ========================================== */
         @media (max-width: 768px) {{
             .titre-affiche {{
                 font-size: 1.9rem !important;
@@ -219,6 +214,183 @@ def appliquer_theme(dark: bool):
 appliquer_theme(st.session_state.dark_mode)
 
 # ==========================================
+# UTILITAIRES DE SAUVEGARDE (JSON & LOCALSTORAGE)
+# ==========================================
+def serialiser_etat(planning_courant: list[dict] | None = None) -> str:
+    """Convertit toute la session en JSON propre pour iCloud ou localStorage."""
+    absences_ser = [
+        {
+            "Lecteur": a["Lecteur"],
+            "Du": a["Du"],
+            "Au": a["Au"],
+            "debut": a["debut"].isoformat(),
+            "fin": a["fin"].isoformat(),
+        }
+        for a in st.session_state.get("absences", [])
+    ]
+    evenements_ser = [
+        {
+            "Événement": e["Événement"],
+            "Du": e["Du"],
+            "Au": e["Au"],
+            "nom": e["nom"],
+            "debut": e["debut"].isoformat(),
+            "fin": e["fin"].isoformat(),
+        }
+        for e in st.session_state.get("evenements", [])
+    ]
+    payload = {
+        "type": "projet_planning_lecteurs",
+        "lecteurs": st.session_state.get("lecteurs", []),
+        "absences": absences_ser,
+        "evenements": evenements_ser,
+        "planning_hebdo": planning_courant if planning_courant is not None else st.session_state.get("planning_hebdo"),
+        "config": {
+            "mois_debut": st.session_state.get("cfg_mois_debut", 1),
+            "annee": st.session_state.get("cfg_annee", 2027),
+            "duree_mois": st.session_state.get("cfg_duree_mois", 4),
+            "jour_eba": st.session_state.get("cfg_jour_eba", 1),
+            "heure_eba": st.session_state.get("cfg_heure_eba", "19h30"),
+            "jour_tdg": st.session_state.get("cfg_jour_tdg", 6),
+            "heure_tdg": st.session_state.get("cfg_heure_tdg", "10h00"),
+            "pas_tdg": st.session_state.get("cfg_pas_tdg", []),
+            "pas_eba": st.session_state.get("cfg_pas_eba", []),
+        }
+    }
+    return json.dumps(payload, ensure_ascii=False, indent=2)
+
+def restaurer_etat_depuis_json(contenu_json: str) -> bool:
+    """Charge un fichier de projet complet (.json) dans st.session_state."""
+    try:
+        data = json.loads(contenu_json)
+        if not isinstance(data, dict) or "lecteurs" not in data:
+            return False
+
+        if isinstance(data["lecteurs"], list):
+            st.session_state.lecteurs = sorted(list(set(data["lecteurs"])))
+
+        if "absences" in data:
+            st.session_state.absences = [
+                {
+                    "Lecteur": a["Lecteur"],
+                    "Du": a["Du"],
+                    "Au": a["Au"],
+                    "debut": date.fromisoformat(a["debut"]),
+                    "fin": date.fromisoformat(a["fin"]),
+                }
+                for a in data["absences"]
+            ]
+
+        if "evenements" in data:
+            st.session_state.evenements = [
+                {
+                    "Événement": e["Événement"],
+                    "Du": e["Du"],
+                    "Au": e["Au"],
+                    "nom": e["nom"],
+                    "debut": date.fromisoformat(e["debut"]),
+                    "fin": date.fromisoformat(e["fin"]),
+                }
+                for e in data["evenements"]
+            ]
+
+        if "planning_hebdo" in data:
+            st.session_state.planning_hebdo = data["planning_hebdo"]
+
+        cfg = data.get("config", {})
+        if cfg:
+            st.session_state.cfg_mois_debut = cfg.get("mois_debut", 1)
+            st.session_state.cfg_annee = cfg.get("annee", 2027)
+            st.session_state.cfg_duree_mois = cfg.get("duree_mois", 4)
+            st.session_state.cfg_jour_eba = cfg.get("jour_eba", 1)
+            st.session_state.cfg_heure_eba = cfg.get("heure_eba", "19h30")
+            st.session_state.cfg_jour_tdg = cfg.get("jour_tdg", 6)
+            st.session_state.cfg_heure_tdg = cfg.get("heure_tdg", "10h00")
+            # On ne garde que les noms qui existent bien dans les lecteurs restaurés
+            st.session_state.cfg_pas_tdg = [n for n in cfg.get("pas_tdg", []) if n in st.session_state.lecteurs]
+            st.session_state.cfg_pas_eba = [n for n in cfg.get("pas_eba", []) if n in st.session_state.lecteurs]
+
+        return True
+    except Exception:
+        return False
+
+def synchroniser_localstorage(planning_courant: list[dict] | None = None):
+    """Sauvegarde automatiquement le brouillon dans le localStorage du navigateur."""
+    etat_b64 = base64.b64encode(serialiser_etat(planning_courant).encode("utf-8")).decode("utf-8")
+    components.html(f"""
+    <script>
+        try {{
+            const b64 = "{etat_b64}";
+            const jsonStr = decodeURIComponent(escape(window.atob(b64)));
+            window.parent.localStorage.setItem("planning_lecteurs_brouillon_v1", jsonStr);
+        }} catch (e) {{}}
+    </script>
+    """, height=0, width=0)
+
+def injecter_recuperation_localstorage():
+    """Propose un vrai bouton Streamlit natif si un brouillon existe dans le localStorage."""
+    if st.session_state.get("planning_hebdo") or st.session_state.get("absences") or st.session_state.get("evenements"):
+        return
+    if st.session_state.get("brouillon_ignore", False):
+        return
+
+    brouillon_recu = st.text_input("ls_bridge", key="ls_bridge_input", label_visibility="collapsed")
+
+    st.markdown("""
+    <style>
+        div[data-testid="stTextInput"]:has(input[aria-label="ls_bridge"]) {
+            position: fixed !important;
+            left: -9999px !important;
+            opacity: 0 !important;
+            pointer-events: none !important;
+        }
+    </style>
+    """, unsafe_allow_html=True)
+
+    components.html("""
+    <script>
+        function transmettreBrouillon() {
+            const doc = window.parent.document;
+            const saved = window.parent.localStorage.getItem("planning_lecteurs_brouillon_v1");
+            if (!saved) return;
+
+            try {
+                const parsed = JSON.parse(saved);
+                const hasData = (parsed.planning_hebdo && parsed.planning_hebdo.length > 0) ||
+                                (parsed.absences && parsed.absences.length > 0) ||
+                                (parsed.evenements && parsed.evenements.length > 0);
+                if (!hasData) return;
+
+                const input = doc.querySelector('input[aria-label="ls_bridge"]');
+                if (input && input.value !== saved) {
+                    const nativeSetter = Object.getOwnPropertyDescriptor(window.parent.HTMLInputElement.prototype, "value").set;
+                    nativeSetter.call(input, saved);
+                    input.dispatchEvent(new Event("input", { bubbles: true }));
+                    input.dispatchEvent(new Event("change", { bubbles: true }));
+                    input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", keyCode: 13, which: 13, bubbles: true }));
+                }
+            } catch (e) {}
+        }
+        setTimeout(transmettreBrouillon, 150);
+    </script>
+    """, height=0, width=0)
+
+    if brouillon_recu:
+        with st.container(border=True):
+            c_txt, c_ok, c_no = st.columns([3.5, 1.2, 0.8])
+            with c_txt:
+                st.markdown("💾 **Brouillon détecté dans ce navigateur** — veux-tu reprendre là où tu t'étais arrêté ?")
+            with c_ok:
+                if st.button("Restaurer", key="btn_natif_restore", use_container_width=True):
+                    if restaurer_etat_depuis_json(brouillon_recu):
+                        st.toast("Brouillon restauré !")
+                        st.rerun()
+            with c_no:
+                if st.button("Ignorer", key="btn_natif_ignore", use_container_width=True):
+                    st.session_state.brouillon_ignore = True
+                    st.rerun()
+
+# ==========================================
 # AUTHENTIFICATION & INITIALISATION
 # ==========================================
 def verifier_acces() -> bool:
@@ -235,24 +407,30 @@ def verifier_acces() -> bool:
                 st.toggle("🌙 sombre", key="dark_mode")
 
             st.markdown("Connecte-toi pour charger ta liste privée, ou démarre avec une liste vierge à importer.")
-            
-            mdp_saisi = st.text_input("Mot de passe", type="password", placeholder="••••••••")
-            
-            b1, b2 = st.columns(2)
-            with b1:
-                if st.button("Se connecter", use_container_width=True):
-                    mdp_attendu = st.secrets.get("MOT_DE_PASSE", "")
-                    if mdp_attendu and mdp_saisi == mdp_attendu:
-                        st.session_state.authentifie = True
-                        st.session_state.lecteurs = sorted(list(st.secrets.get("LECTEURS_PRIVES", [])))
-                        st.rerun()
-                    else:
-                        st.error("Mot de passe incorrect.")
-            with b2:
-                if st.button("Liste vierge", use_container_width=True):
+
+            with st.form("formulaire_connexion", border=False):
+                mdp_saisi = st.text_input("Mot de passe", type="password", placeholder="••••••••")
+                b1, b2 = st.columns(2)
+                with b1:
+                    valider = st.form_submit_button("Se connecter", use_container_width=True)
+                with b2:
+                    invite = st.form_submit_button("Liste vierge", use_container_width=True)
+
+            if valider:
+                mdp_attendu = str(st.secrets.get("MOT_DE_PASSE", "")).strip()
+                if not mdp_attendu:
+                    st.error("Aucun mot de passe configuré dans les Secrets Streamlit Cloud.")
+                elif mdp_saisi.strip() == mdp_attendu:
                     st.session_state.authentifie = True
-                    st.session_state.lecteurs = []
+                    st.session_state.lecteurs = sorted(list(st.secrets.get("LECTEURS_PRIVES", [])))
                     st.rerun()
+                else:
+                    st.error("Mot de passe incorrect.")
+
+            if invite:
+                st.session_state.authentifie = True
+                st.session_state.lecteurs = []
+                st.rerun()
     return False
 
 if not verifier_acces():
@@ -266,6 +444,10 @@ if "evenements" not in st.session_state:
     st.session_state.evenements = []
 if "planning_hebdo" not in st.session_state:
     st.session_state.planning_hebdo = None
+if "uploader_key" not in st.session_state:
+    st.session_state.uploader_key = 0
+
+injecter_recuperation_localstorage()
 
 # ==========================================
 # LAYOUT ASYMÉTRIQUE
@@ -273,7 +455,7 @@ if "planning_hebdo" not in st.session_state:
 col_gauche, col_droite = st.columns([1.85, 1], gap="large")
 
 with col_gauche:
-    # 1. BLOC SUPÉRIEUR : Période & Horaires + Dark Mode + Verrouiller
+    # 1. BLOC SUPÉRIEUR : Période & Horaires + Sauvegarde/Reprise Projet (.json)
     with st.container(border=True):
         t_col, dark_col, btn_deco_col = st.columns([3.2, 1.1, 1.1])
         with t_col:
@@ -294,21 +476,81 @@ with col_gauche:
         }
         p1, p2, p3 = st.columns(3)
         with p1:
-            mois_debut = st.selectbox("Mois de début", options=list(mois_noms.keys()), format_func=lambda x: mois_noms[x], index=0)
+            mois_debut = st.selectbox(
+                "Mois de début",
+                options=list(mois_noms.keys()),
+                format_func=lambda x: mois_noms[x],
+                index=st.session_state.get("cfg_mois_debut", 1) - 1,
+                key="cfg_mois_debut"
+            )
         with p2:
-            annee = st.number_input("Année", min_value=2026, max_value=2035, value=2027)
+            annee = st.number_input(
+                "Année",
+                min_value=2026,
+                max_value=2035,
+                value=st.session_state.get("cfg_annee", 2027),
+                key="cfg_annee"
+            )
         with p3:
-            duree_mois = st.slider("Durée (mois)", min_value=1, max_value=6, value=4)
+            duree_mois = st.slider(
+                "Durée (mois)",
+                min_value=1,
+                max_value=6,
+                value=st.session_state.get("cfg_duree_mois", 4),
+                key="cfg_duree_mois"
+            )
 
         h1, h2, h3, h4 = st.columns(4)
         with h1:
-            jour_eba = st.selectbox("Jour réunion semaine", options=list(JOURS_SEMAINE.keys()), format_func=lambda x: JOURS_SEMAINE[x], index=1)
+            jour_eba = st.selectbox(
+                "Jour réunion semaine",
+                options=list(JOURS_SEMAINE.keys()),
+                format_func=lambda x: JOURS_SEMAINE[x],
+                index=st.session_state.get("cfg_jour_eba", 1),
+                key="cfg_jour_eba"
+            )
         with h2:
-            heure_eba = st.text_input("Horaire semaine", value="19h30")
+            heure_eba = st.text_input("Horaire semaine", value=st.session_state.get("cfg_heure_eba", "19h30"), key="cfg_heure_eba")
         with h3:
-            jour_tdg = st.selectbox("Jour réunion week-end", options=list(JOURS_SEMAINE.keys()), format_func=lambda x: JOURS_SEMAINE[x], index=6)
+            jour_tdg = st.selectbox(
+                "Jour réunion week-end",
+                options=list(JOURS_SEMAINE.keys()),
+                format_func=lambda x: JOURS_SEMAINE[x],
+                index=st.session_state.get("cfg_jour_tdg", 6),
+                key="cfg_jour_tdg"
+            )
         with h4:
-            heure_tdg = st.text_input("Horaire week-end", value="10h00")
+            heure_tdg = st.text_input("Horaire week-end", value=st.session_state.get("cfg_heure_tdg", "10h00"), key="cfg_heure_tdg")
+
+        # Tiroir dédié au projet complet (.json iCloud) — indépendant de l'effectif et disponible à tout moment
+        with st.expander("📂 sauvegarde & reprise du projet complet (.json iCloud)", expanded=False):
+            col_imp, col_exp = st.columns([1.4, 1], gap="medium")
+            with col_imp:
+                fichier_projet = st.file_uploader(
+                    "Importer un projet sauvegardé (.json)",
+                    type=["json"],
+                    key=f"uploader_projet_{st.session_state.uploader_key}"
+                )
+                if fichier_projet is not None:
+                    contenu_projet = fichier_projet.read().decode("utf-8")
+                    if restaurer_etat_depuis_json(contenu_projet):
+                        st.session_state.uploader_key += 1
+                        st.toast("Projet complet restauré !")
+                        st.rerun()
+                    else:
+                        st.error("Ce fichier n'est pas une sauvegarde de projet valide (utilise l'import dans « effectif » pour une simple liste de noms).")
+
+            with col_exp:
+                st.caption("Enregistre tout ton travail actuel (effectif, exceptions, absences, événements et planning) dans un fichier réouvrable plus tard.")
+                projet_json_bytes = serialiser_etat().encode("utf-8")
+                st.download_button(
+                    label="💾 Exporter le projet (.json)",
+                    data=projet_json_bytes,
+                    file_name=f"Projet_Lectures_{annee}_{mois_debut:02d}.json",
+                    mime="application/json",
+                    use_container_width=True,
+                    key="btn_export_projet_haut"
+                )
 
     premier_lundi = premiere_semaine_complete(mois_debut, annee)
 
@@ -318,25 +560,42 @@ with col_gauche:
     with sub_gauche:
         with st.container(border=True):
             st.subheader("exceptions & effectif")
-            pas_tdg = st.multiselect(f"Jamais le {JOURS_SEMAINE[jour_tdg]} :", options=st.session_state.lecteurs)
-            pas_eba = st.multiselect(f"Jamais le {JOURS_SEMAINE[jour_eba]} :", options=st.session_state.lecteurs)
+            pas_tdg = st.multiselect(
+                f"Jamais le {JOURS_SEMAINE[jour_tdg]} :",
+                options=st.session_state.lecteurs,
+                default=[n for n in st.session_state.get("cfg_pas_tdg", []) if n in st.session_state.lecteurs],
+                key="cfg_pas_tdg"
+            )
+            pas_eba = st.multiselect(
+                f"Jamais le {JOURS_SEMAINE[jour_eba]} :",
+                options=st.session_state.lecteurs,
+                default=[n for n in st.session_state.get("cfg_pas_eba", []) if n in st.session_state.lecteurs],
+                key="cfg_pas_eba"
+            )
             
             st.divider()
             with st.expander(f"effectif ({len(st.session_state.lecteurs)})", expanded=(len(st.session_state.lecteurs) == 0)):
                 fichier_importe = st.file_uploader(
-                    "Importer une liste (.txt ou .json)",
+                    "Importer uniquement une liste de noms (.txt ou .json)",
                     type=["txt", "json"],
-                    help="Un nom par ligne (.txt) ou export .json"
+                    help="Un nom par ligne (.txt) ou tableau JSON [\"Nom 1\", \"Nom 2\"]",
+                    key=f"uploader_liste_{st.session_state.uploader_key}"
                 )
                 if fichier_importe is not None:
                     contenu = fichier_importe.read().decode("utf-8")
                     if fichier_importe.name.endswith(".json"):
-                        nouvelle_liste = json.loads(contenu)
+                        donnees = json.loads(contenu)
+                        if isinstance(donnees, list):
+                            nouvelle_liste = [str(n).strip() for n in donnees if str(n).strip()]
+                        else:
+                            nouvelle_liste = []
+                            st.error("Pour importer un projet complet, utilise le tiroir « sauvegarde & reprise du projet » en haut.")
                     else:
                         nouvelle_liste = [ligne.strip() for ligne in contenu.splitlines() if ligne.strip()]
                     
-                    if nouvelle_liste and sorted(list(set(nouvelle_liste))) != st.session_state.lecteurs:
+                    if nouvelle_liste:
                         st.session_state.lecteurs = sorted(list(set(nouvelle_liste)))
+                        st.session_state.uploader_key += 1
                         st.toast(f"{len(st.session_state.lecteurs)} lecteurs importés !")
                         st.rerun()
 
@@ -354,13 +613,14 @@ with col_gauche:
                         st.session_state.lecteurs.remove(lecteur_suppr)
                         st.rerun()
 
-                    export_json = json.dumps(st.session_state.lecteurs, ensure_ascii=False, indent=2).encode("utf-8")
+                    export_liste = json.dumps(st.session_state.lecteurs, ensure_ascii=False, indent=2).encode("utf-8")
                     st.download_button(
-                        label="Exporter la liste (.json)",
-                        data=export_json,
+                        label="Exporter la liste seule (.json)",
+                        data=export_liste,
                         file_name="liste_lecteurs.json",
                         mime="application/json",
-                        use_container_width=True
+                        use_container_width=True,
+                        key="btn_export_liste_seule"
                     )
 
     with sub_droite:
@@ -390,8 +650,28 @@ with col_gauche:
                         st.rerun()
 
                     if st.session_state.absences:
-                        st.dataframe(pd.DataFrame(st.session_state.absences)[["Lecteur", "Du", "Au"]], use_container_width=True, hide_index=True, height=110)
-                        if st.button("Vider absences", use_container_width=True):
+                        df_abs = pd.DataFrame(st.session_state.absences)[["Lecteur", "Du", "Au"]]
+                        st.dataframe(df_abs, use_container_width=True, hide_index=True, height=130)
+
+                        options_abs = [
+                            f"{i + 1}. {item['Lecteur']} ({item['Du']} → {item['Au']})"
+                            for i, item in enumerate(st.session_state.absences)
+                        ]
+                        c_sel, c_btn = st.columns([2.2, 1])
+                        with c_sel:
+                            choix_suppr_abs = st.selectbox(
+                                "Supprimer une absence",
+                                options=range(len(options_abs)),
+                                format_func=lambda idx: options_abs[idx],
+                                label_visibility="collapsed",
+                                key="sel_suppr_abs"
+                            )
+                        with c_btn:
+                            if st.button("Retirer", key="btn_suppr_abs", use_container_width=True):
+                                st.session_state.absences.pop(choix_suppr_abs)
+                                st.rerun()
+
+                        if st.button("Tout vider", key="vider_abs", use_container_width=True):
                             st.session_state.absences = []
                             st.rerun()
 
@@ -419,12 +699,32 @@ with col_gauche:
                         st.rerun()
 
                 if st.session_state.evenements:
-                    st.dataframe(pd.DataFrame(st.session_state.evenements)[["Événement", "Du", "Au"]], use_container_width=True, hide_index=True, height=110)
-                    if st.button("Vider événements", use_container_width=True):
+                    df_evt = pd.DataFrame(st.session_state.evenements)[["Événement", "Du", "Au"]]
+                    st.dataframe(df_evt, use_container_width=True, hide_index=True, height=130)
+
+                    options_evt = [
+                        f"{i + 1}. {item['Événement']} ({item['Du']} → {item['Au']})"
+                        for i, item in enumerate(st.session_state.evenements)
+                    ]
+                    c_sel_e, c_btn_e = st.columns([2.2, 1])
+                    with c_sel_e:
+                        choix_suppr_evt = st.selectbox(
+                            "Supprimer un événement",
+                            options=range(len(options_evt)),
+                            format_func=lambda idx: options_evt[idx],
+                            label_visibility="collapsed",
+                            key="sel_suppr_evt"
+                        )
+                    with c_btn_e:
+                        if st.button("Retirer", key="btn_suppr_evt", use_container_width=True):
+                            st.session_state.evenements.pop(choix_suppr_evt)
+                            st.rerun()
+
+                    if st.button("Tout vider", key="vider_evt", use_container_width=True):
                         st.session_state.evenements = []
                         st.rerun()
 
-    # 3. BLOC INFÉRIEUR : Génération + Tableau Modifiable + Export PDF
+    # 3. BLOC INFÉRIEUR : Génération + Tableau Modifiable + Export PDF / CSV / Projet JSON
     with st.container(border=True):
         if st.button("générer le programme", use_container_width=True):
             if not st.session_state.lecteurs:
@@ -493,6 +793,8 @@ with col_gauche:
                     "TdG": str(row[col_tdg_label])
                 })
 
+            synchroniser_localstorage(planning_mis_a_jour)
+
             mois_fin_num = ((mois_debut + duree_mois - 2) % 12) + 1
             titre_pdf = f"Programme lecture EBA/TG - {mois_noms[mois_debut]} à {mois_noms[mois_fin_num]} {annee}"
 
@@ -506,21 +808,36 @@ with col_gauche:
             b_pdf, b_csv = st.columns(2)
             with b_pdf:
                 st.download_button(
-                    label="Télécharger le PDF",
+                    label="PDF",
                     data=pdf_bytes,
                     file_name=f"Pgm_Lectures_{annee}_{mois_debut:02d}.pdf",
                     mime="application/pdf",
                     use_container_width=True
                 )
+
             with b_csv:
                 csv = df_edite.to_csv(index=False, sep=";").encode("utf-8-sig")
                 st.download_button(
-                    label="Télécharger en CSV / Excel",
+                    label="CSV / Excel",
                     data=csv,
                     file_name=f"Pgm_Lectures_{annee}_{mois_debut:02d}.csv",
                     mime="text/csv",
                     use_container_width=True
                 )
+
+            projet_json_bytes = serialiser_etat(planning_mis_a_jour).encode("utf-8")
+            st.download_button(
+                label="💾 Sauvegarder le projet complet (.json pour iCloud)",
+                data=projet_json_bytes,
+                file_name=f"Projet_Lectures_{annee}_{mois_debut:02d}.json",
+                mime="application/json",
+                use_container_width=True,
+                key="btn_export_projet_bas"
+            )
+        else:
+            # Synchronise automatiquement même avant génération (absences, événements, effectif, horaires)
+            if st.session_state.absences or st.session_state.evenements or st.session_state.lecteurs:
+                synchroniser_localstorage([])
 
 # ==========================================
 # ZONE VEDETTE DE DROITE (Recalculée en temps réel selon les éditions)

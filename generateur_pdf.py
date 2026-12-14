@@ -1,5 +1,6 @@
 from fpdf import FPDF
 from moteur import JOURS_SEMAINE
+from io import BytesIO
 
 def _est_evenement_special(val: str) -> bool:
     """Détecte si la cellule contient un événement spécial plutôt qu'un lecteur."""
